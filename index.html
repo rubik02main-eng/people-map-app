@@ -248,9 +248,14 @@ const live=()=>D.people.filter(p=>!p.arch&&!p.trash);
 const byId=id=>D.people.find(p=>p.id===id);
 const dn=p=>p.name||p.full||'名前なし';
 const snap=()=>{const dr=new Set(D.people.filter(p=>p.draft).map(p=>p.id)),hist={};Object.keys(D.hist).forEach(k=>{if(!dr.has(k))hist[k]=D.hist[k]});return Object.assign({},D,{v:3,people:D.people.filter(p=>!p.draft),hist})};
+let lastWarn=0;
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(snap()))}
-  catch(e){toast('この端末に保存できません。設定からバックアップを書き出してください');return}
+  catch(e){
+    const now=Date.now();
+    if(now-lastWarn>5000){lastWarn=now;toast('この端末に保存できません。設定からバックアップを書き出してください')}
+    return;
+  }
 }
 // 位置の履歴: 最後の点から trailGap 日以内の変更は、その点を上書きする
 function recordPos(p){
@@ -299,6 +304,7 @@ function drawMap(){
     const v=q===me?0:D.links[lk(me.id,q.id)];
     if(v>0)h+='<path class="link" d="M'+toX(me[a.x],a)+' '+toY(me[a.y],a)+'L'+toX(q[a.x],a)+' '+toY(q[a.y],a)+'" style="stroke-width:'+(1+v/20)+';opacity:'+(.3+v/145)+'"/>';
   });
+  // 重なった人のうち、選んでいる人がいなければ、名前が一番早い人を手前に出す(下のtop[]は最後に処理した人で上書きするため、降順にする)
   const order=ps.slice().sort((p,q)=>(p.id===sel)-(q.id===sel)||dn(q).localeCompare(dn(p),'ja'));
   const at=p=>p[a.x]+','+p[a.y],count={},top={};
   order.forEach(p=>{count[at(p)]=(count[at(p)]||0)+1;top[at(p)]=p.id});
