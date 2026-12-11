@@ -58,6 +58,7 @@ body.sheet-open #v-map{padding-bottom:calc(var(--sheet-h,50dvh) - var(--tab) - e
 #map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
 #map .grid{stroke:var(--grid);fill:none;stroke-dasharray:3 4}
 #map .axis{fill:var(--label2);font-size:12px}
+#map .link{fill:none;stroke:var(--fill-tint);stroke-linecap:round;pointer-events:none}
 #map .dot{fill:var(--dot);stroke:var(--card);stroke-width:2}
 #map .dot.on{fill:var(--fill-tint);stroke:var(--label);stroke-width:2}
 #map .name{fill:var(--label);font-size:13px;stroke:var(--card);stroke-width:3.5;paint-order:stroke;stroke-linejoin:round;pointer-events:none}
@@ -123,6 +124,8 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radiu
 .del i::after{content:"";position:absolute;left:5px;right:5px;top:9px;height:2px;background:var(--card)}
 .row .val2{flex:none;color:var(--label2);font-size:15px}
 #sheet.large~#toast{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+.who{min-height:28px;max-width:100%;color:var(--tint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+select.field{color:var(--tint);-webkit-appearance:none;appearance:none;border-top:.5px solid var(--sep)}
 .row .ck{flex:none;color:var(--tint);font-weight:700;visibility:hidden}
 .row[aria-pressed=true] .ck{visibility:visible}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(var(--tab) + 12px + env(safe-area-inset-bottom,0px));z-index:50;display:flex;align-items:center;gap:12px;min-height:50px;padding:4px 8px 4px 16px;border-radius:14px;background:var(--bar);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 4px 24px rgba(0,0,0,.22);font-size:15px}
@@ -202,6 +205,7 @@ const KEY='people-map-app.v1',UIK='people-map-app.ui';
 const gl=a=>a.map((x,i)=>Array.isArray(x)?{s:x[0],t:x[1]}:{s:i,t:x});
 const DEF={
   mats:[{id:'m1',name:'イベントに誘える'},{id:'m2',name:'仕事の可能性がある'},{id:'m3',name:'人を紹介してくれそう'},{id:'m4',name:'情報や知識をくれる'}],
+  guide:gl([[0,'知らない'],[1,'名前を知っている'],[11,'Instagramなどでつながっている'],[21,'会話をしたことがある'],[31,'何度か会話したことがある'],[41,'個別にやりとりしたことがある'],[51,'二人など少人数で会ったことがある'],[61,'何度か会ったことがある'],[71,'悩みや本音を話せる'],[81,'困ったときに頼れる'],[91,'親友'],[100,'家族レベル']]),
   guideE:gl([[1,'ほとんど意識しない'],[25,'少し気になる'],[50,'ふつうに好意がある'],[75,'大切にしたい'],[100,'何より大切にしたい']]),
   guideO:gl([[1,'活かす理由がほとんどない'],[25,'活かせる可能性は低い'],[50,'機会があれば活かしたい'],[75,'積極的に活かすべき'],[100,'必ず活かすべき']]),
   guideC:gl(['未設定','顔と名前を知っている','あいさつを交わす','世間話ができる','何度か話したことがある','気軽に連絡できる','二人で会ったことがある','悩みや本音を話せる','よく会う・何でも相談できる','困ったときに頼り合える','家族のように親しい']),
@@ -209,9 +213,10 @@ const DEF={
 const AX={
   pos:{x:'e',y:'o',lo:1,hi:100,xl:'大切にしたい',yl:'大切にすべき'},
   cw:{x:'c',y:'w',lo:0,hi:10,xl:'仲の良さ',yl:'仲良くしたい'}};
-const LB={e:'大切にしたい',o:'大切にすべき',c:'仲の良さ',w:'仲良くしたい'};
-const GK={e:'guideE',o:'guideO',c:'guideC',w:'guideW'};
-const RG={e:[1,100],o:[1,100],c:[0,10],w:[0,10]};
+const LB={e:'大切にしたい',o:'大切にすべき',c:'仲の良さ',w:'仲良くしたい',l:'関係の強さ'};
+const GK={e:'guideE',o:'guideO',c:'guideC',w:'guideW',l:'guide'};
+const lk=(a,b)=>a<b?a+'|'+b:b+'|'+a;
+const RG={e:[1,100],o:[1,100],c:[0,10],w:[0,10],l:[0,100]};
 const clone=a=>a.map(x=>Object.assign({},x));
 const SL=[['e','大切にしたい',1,100,'guideE'],['o','大切にすべき',1,100,'guideO'],['c','自分との仲の良さ',0,10,'guideC'],['w','仲良くしたい',0,10,'guideW']];
 const num=(v,lo,hi,d)=>{v=Math.round(+v);return isNaN(v)?d:Math.min(hi,Math.max(lo,v))};
@@ -219,6 +224,9 @@ function norm(d){
   d.people=(d.people||[]).filter(p=>p&&p.id!=null).map(p=>Object.assign(p,{id:String(p.id),name:String(p.name||''),e:num(p.e,1,100,50),o:num(p.o,1,100,50),c:num(p.c,0,10,0),w:num(p.w,0,10,0),mat:(p.mat&&typeof p.mat==='object')?p.mat:{},memo:String(p.memo||''),info:Array.isArray(p.info)?p.info:[]}));
   if(!d.hist||typeof d.hist!=='object')d.hist={};
   d.mats=(Array.isArray(d.mats)?d.mats:clone(DEF.mats)).filter(m=>m&&m.id!=null).map(m=>({id:String(m.id),name:String(m.name||'材料')}));
+  if(!d.links||typeof d.links!=='object')d.links={};
+  Object.keys(d.links).forEach(k=>{d.links[k]=num(d.links[k],0,100,0)});
+  if(!d.notes||typeof d.notes!=='object')d.notes={};
   const lb=d.labels||{};d.labels={};
   Object.keys(LB).forEach(k=>{
     d.labels[k]=String(lb[k]||LB[k]).slice(0,12);
@@ -287,6 +295,11 @@ function drawMap(){
   let h='<path class="grid" d="M'+(G.l+G.w/2)+' '+G.t+'v'+G.h+'M'+G.l+' '+(G.t+G.h/2)+'h'+G.w+'"/>';
   h+='<text class="axis" x="'+(G.l+G.w/2)+'" y="'+(H-12)+'" text-anchor="middle">'+esc(L(a.x))+' →</text>';
   h+='<text class="axis" transform="translate(18 '+(G.t+G.h/2)+') rotate(-90)" text-anchor="middle">'+esc(L(a.y))+' →</text>';
+  const me=ps.find(p=>p.id===sel);
+  if(me)ps.forEach(q=>{
+    const v=q===me?0:D.links[lk(me.id,q.id)];
+    if(v>0)h+='<path class="link" d="M'+toX(me[a.x],a)+' '+toY(me[a.y],a)+'L'+toX(q[a.x],a)+' '+toY(q[a.y],a)+'" style="stroke-width:'+(1+v/20)+';opacity:'+(.3+v/145)+'"/>';
+  });
   const order=ps.slice().sort((p,q)=>(p.id===sel)-(q.id===sel));
   const at=p=>p[a.x]+','+p[a.y],count={},top={};
   order.forEach(p=>{count[at(p)]=(count[at(p)]||0)+1;top[at(p)]=p.id});
@@ -336,6 +349,20 @@ svg.addEventListener('pointerup',()=>{if(drag&&drag.was&&!drag.moved)nextInStack
 const sheetEl=$('sheet');
 function setSheetH(){document.body.style.setProperty('--sheet-h',sheetEl.offsetHeight+'px')}
 const head=t=>'<div class="sh-head"><span id="sh-title">'+esc(t)+'</span><button data-sa="close">完了</button></div>';
+function linkSection(p){
+  const others=live().filter(q=>q.id!==p.id).sort((a,b)=>dn(a).localeCompare(dn(b),'ja'));
+  const val=q=>D.links[lk(p.id,q.id)]||0;
+  const linked=others.filter(q=>val(q)>0).sort((a,b)=>val(b)-val(a)),rest=others.filter(q=>!val(q));
+  return '<p class="gh">つながり（'+esc(L('l'))+'）</p><div class="group">'
+    +linked.map(q=>'<div class="ax"><div class="r1"><div class="l"><button class="who" data-goto="'+esc(q.id)+'">'+esc(dn(q))+'</button><div class="tier">'+esc(tier('guide',val(q)))+'</div></div><span class="val" style="margin-left:auto">'+val(q)+'</span><button class="del" data-unlink="'+esc(q.id)+'" aria-label="'+esc(dn(q))+'とのつながりを削除"><i></i></button></div><input type="range" min="1" max="100" value="'+val(q)+'" data-link="'+esc(q.id)+'" style="--p:'+((val(q)-1)/99*100)+'%" aria-label="'+esc(dn(q))+'との'+esc(L('l'))+'"></div>').join('')
+    +(rest.length?'<select class="field" id="add-link" aria-label="つながりを追加"><option value="">つながりを追加…</option>'+rest.map(q=>'<option value="'+esc(q.id)+'">'+esc(dn(q))+'</option>').join('')+'</select>':'')
+    +(others.length?'':'<p class="note">ほかの人を追加すると、つなげられます</p>')+'</div>';
+}
+function reopen(){const y=sheetEl.querySelector('.sh-body').scrollTop;openSheet(sel);sheetEl.querySelector('.sh-body').scrollTop=y}
+sheetEl.addEventListener('change',e=>{
+  if(e.target.id!=='add-link'||!sel||!e.target.value)return;
+  D.links[lk(sel,e.target.value)]=50;save();reopen();
+});
 function openSheet(id){
   sel=id;mode='p';
   const p=byId(id);if(!p)return closeSheet();
@@ -343,6 +370,7 @@ function openSheet(id){
   $('sh').innerHTML=head(dn(p))+'<div class="sh-body">'
    +'<div class="group">'+SL.slice(0,2).map(slider).join('')+'</div>'
    +'<div class="group">'+SL.slice(2).map(slider).join('')+'</div>'
+   +linkSection(p)
    +'<p class="gh">名前とメモ</p><div class="group"><input class="field" id="s-name" value="'+esc(p.name)+'" placeholder="名前" aria-label="名前" maxlength="40"><textarea class="field" id="s-memo" placeholder="メモ" aria-label="メモ">'+esc(p.memo)+'</textarea></div>'
    +(D.mats.length?'<p class="gh">考える材料（'+esc(L('o'))+'）</p><div class="group">'+D.mats.map(m=>'<button class="row" data-mat="'+esc(m.id)+'" aria-pressed="'+(p.mat[m.id]?'true':'false')+'"><span class="main">'+esc(m.name)+'</span><span class="ck" aria-hidden="true">✓</span></button>').join('')+'</div>':'')
    +'<div class="group" style="margin-top:22px"><button class="row tint mid" data-sa="arch">アーカイブ</button><button class="row red" data-sa="del">この人を削除</button></div></div>';
@@ -369,6 +397,11 @@ sheetEl.addEventListener('input',e=>{
   const p=byId(sel);if(!p)return;
   const t=e.target;
   if(t.dataset.k){p[t.dataset.k]=+t.value;syncSliders();drawMap();if('eo'.includes(t.dataset.k))recordPos(p);save()}
+  else if(t.dataset.link){
+    const v=+t.value,ax=t.closest('.ax');D.links[lk(p.id,t.dataset.link)]=v;
+    t.style.setProperty('--p',((v-1)/99*100)+'%');ax.querySelector('.val').textContent=v;ax.querySelector('.tier').textContent=tier('guide',v);
+    drawMap();save();
+  }
   else if(t.id==='s-name'){p.name=t.value;p.draft=false;$('sh-title').textContent=dn(p);save();if(tab==='map')drawMap()}
   else if(t.id==='s-memo'){p.memo=t.value;save()}
 });
@@ -377,6 +410,12 @@ sheetEl.addEventListener('click',async e=>{
   const p=byId(sel);
   if(b.dataset.mat&&p){p.mat[b.dataset.mat]=p.mat[b.dataset.mat]?0:1;b.setAttribute('aria-pressed',String(!!p.mat[b.dataset.mat]));save()}
   else if(b.dataset.sa==='close')closeSheet();
+  else if(b.dataset.goto)openSheet(b.dataset.goto);
+  else if(b.dataset.unlink&&p){
+    const q=byId(b.dataset.unlink),k=lk(p.id,b.dataset.unlink);
+    if(!await ask('つながりを削除しますか？',dn(p)+' と '+dn(q)))return;
+    delete D.links[k];delete D.notes[k];save();reopen();drawMap();
+  }
   else if(b.dataset.sa==='arch'&&p){if(!await ask(dn(p)+'をアーカイブしますか？','マップと一覧に出なくなります。設定から戻せます。','アーカイブ',true))return;p.arch=true;p.archAt=today();save();closeSheet();refresh();toast(dn(p)+'をアーカイブしました','戻す',()=>{p.arch=false;p.archAt='';save();refresh()})}
   else if(b.dataset.sa==='del'&&p){if(!await ask(dn(p)+'を削除しますか？','設定の「削除した人」から戻せます。'))return;p.trash=true;p.trashAt=today();save();closeSheet();refresh();toast(dn(p)+'を削除しました','戻す',()=>{p.trash=false;p.trashAt='';save();refresh()})}
   else if(b.dataset.sa==='mk'){
@@ -485,7 +524,7 @@ sheetEl.addEventListener('click',async e=>{
 $('themeseg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ui.theme=b.dataset.themeSet;saveUi();applyTheme();drawSet()});
 const onRestore=async e=>{
   const x=e.target.closest('[data-purge]');
-  if(x){const p=byId(x.dataset.purge);if(p&&await ask(dn(p)+'を完全に削除しますか？','元に戻せません。')){D.people=D.people.filter(q=>q!==p);delete D.hist[p.id];save();drawSet()}return}
+  if(x){const p=byId(x.dataset.purge);if(p&&await ask(dn(p)+'を完全に削除しますか？','元に戻せません。')){D.people=D.people.filter(q=>q!==p);delete D.hist[p.id];[D.links,D.notes].forEach(o=>Object.keys(o).forEach(k=>{if(k.split('|').includes(p.id))delete o[k]}));save();drawSet()}return}
   const b=e.target.closest('[data-back]');if(!b)return;const p=byId(b.dataset.back);if(p){p.arch=false;p.trash=false;save();drawSet()}};
 $('arc').addEventListener('click',onRestore);$('archived').addEventListener('click',onRestore);
 /* ---------- バックアップ ---------- */
